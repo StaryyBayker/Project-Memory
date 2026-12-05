@@ -314,7 +314,12 @@ class Analytics:
                                               for name in METRICS},
                          "later_recurrences": [],
                          "legacy_metrics": {"values": run["metrics"], "sources": run["metric_sources"], "origin": "legacy_unclassified"},
-                         "evidence_freshness": {"evidence": changes, "meaning": "Original cited evidence and latest evidence; unchanged bytes do not prove current behavior"}})
+                         "evidence_freshness": {
+                             "evidence": changes,
+                             "historical_snapshots_preserved": sum(c.get("snapshot") == "verified" for c in changes),
+                             "damaged_snapshots": sum(c.get("snapshot") == "damaged" for c in changes),
+                             "meaning": "Verified CAS preserves historical bytes; working-tree drift still limits current conclusions",
+                         }})
         return {"task_id": task_id, "revision": record["revision"], "path": self.memory.ref(record),
                 "occurred_on": record["occurred_on"], "status": record["status"], "profile": profile,
                 "recorded_attempts": len(record["attempts"]), "recorded_runs": len(rows),

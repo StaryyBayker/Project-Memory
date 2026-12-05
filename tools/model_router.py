@@ -276,8 +276,11 @@ class Router:
             reasons.append("Current model or effort is unknown/unmapped; never infer it from defaults or chat title")
         if available is None:
             warnings.append("Model availability unknown: verify in the active client before switching/delegating")
-        if any(h["freshness"]["evidence"] for h in history):
-            warnings.append("Historical evidence changed: recheck it before drawing capability conclusions")
+        changes = [change for h in history for change in h["freshness"]["evidence"]]
+        if any(change.get("snapshot") == "verified" for change in changes):
+            warnings.append("Working evidence changed or disappeared; verified snapshots preserve the historical observations")
+        if any(change.get("snapshot") != "verified" for change in changes):
+            warnings.append("Historical evidence changed, disappeared or is damaged; recheck it before drawing capability conclusions")
         return {"schema_version": 2, "decision_id": str(uuid.uuid4()), "task_id": task_id,
                 "task_revision": record["revision"], "created_at": now(),
                 "catalog_sha256": digest(encoded(self.catalog)), "client_sha256": digest(encoded(self.client)),

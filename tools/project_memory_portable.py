@@ -12,7 +12,7 @@ if __package__ in {None, ""}:
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from tools.project_memory import Memory, MemoryError, ROOT, SECRET, PRIVATE, atomic_write, digest, encoded, now, read_json
 
-VERSION = "1.0.0"
+VERSION = "1.1.0"
 PROJECT = r"PRJ-[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}"
 UUID = r"[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}"
 SHA = r"[0-9a-f]{64}"

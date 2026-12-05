@@ -1,8 +1,10 @@
 """Project Memory tests: isolated files, no bot imports, network or runtime data."""
 import copy
+from concurrent.futures import ThreadPoolExecutor
 import json
 import os
 from pathlib import Path
+import sqlite3
 import subprocess
 import sys
 import tempfile
@@ -75,7 +77,9 @@ class ProjectMemoryTests(unittest.TestCase):
         self.assertFalse(self.memory.freshness(good)["evidence"])
         (self.root / "src/example.py").write_text("value = 2\n", encoding="utf-8")
         self.assertEqual(self.memory.freshness(good)["evidence"][0]["state"], "changed")
-        self.assertTrue(self.memory.validate()["warnings"])
+        report = self.memory.validate()
+        self.assertFalse(report["warnings"])
+        self.assertTrue(report["preserved"])
 
     def test_missing_evidence_and_unsafe_paths(self):
         for path in (".env", "runtime_data/x.json", "backups/x", "../escape", "C:/absolute", "src\\example.py", "missing.txt"):
@@ -195,12 +199,44 @@ except MemoryError: sys.exit(2)
     def test_corrupt_disposable_index_rebuild_does_not_touch_history(self):
         record = self.add()
         self.memory.reindex()
-        (self.memory.cache / "search.sqlite3").write_bytes(b"broken database")
-        with self.assertRaises(MemoryError):
-            self.memory.search("username")
+        cache = self.memory.cache / "search.sqlite3"
+        cache.write_bytes(b"broken database")
+        self.assertTrue(self.memory.search("username"))
+        self.assertEqual(cache.read_bytes(), b"broken database")
         self.memory.reindex()
+        self.assertNotEqual(cache.read_bytes(), b"broken database")
         self.assertTrue(self.memory.search("username"))
         self.assertEqual(self.memory.latest(record["task_id"]), record)
+
+    def test_parallel_context_reads_while_writer_lock_is_held(self):
+        record = self.add()
+        self.memory.reindex()
+        with self.memory.lock(), ThreadPoolExecutor(max_workers=4) as readers:
+            results = list(readers.map(lambda _: self.memory.context("username"), range(8)))
+        self.assertTrue(all(result == results[0] for result in results))
+        self.assertEqual(results[0]["matches"][0]["id"], record["task_id"])
+
+    def test_context_uses_memory_index_when_writes_are_denied(self):
+        record = self.add()
+        self.memory.reindex()
+        cache = self.memory.cache / "search.sqlite3"
+        old_index = cache.read_bytes()
+        record["title"] = "ReadOnlyNeedle"
+        saved = self.memory.save(record, 1)
+        connect = sqlite3.connect
+
+        def read_only_connect(database, *args, **kwargs):
+            self.assertTrue(database == ":memory:" or database.endswith("?mode=ro"))
+            return connect(database, *args, **kwargs)
+
+        with mock.patch.object(self.memory, "lock", side_effect=PermissionError("read only")), \
+                mock.patch("tools.project_memory.sqlite3.connect", side_effect=read_only_connect):
+            result = self.memory.context("ReadOnlyNeedle")
+            with self.assertRaises(PermissionError):
+                self.memory.save(saved, 2)
+        self.assertEqual(result["matches"][0]["path"], self.memory.ref(saved))
+        self.assertEqual(cache.read_bytes(), old_index)
+        self.assertEqual(len(self.memory.revisions(saved["task_id"])), 2)
 
     def test_related_does_not_claim_same_cause(self):
         a = self.record("a"); a["tags"] = ["identity"]

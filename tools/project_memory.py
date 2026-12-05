@@ -93,6 +93,8 @@ class Memory:
         self.home = self.root / "docs/project-memory"
         self.tasks = self.home / "tasks"
         self.cache = self.root / ".project-memory"
+        from tools.evidence_cas import EvidenceStore
+        self.cas = EvidenceStore(self)
 
     def local(self, name: str) -> Path:
         if not isinstance(name, str) or not name or "\\" in name or ":" in name:
@@ -280,6 +282,15 @@ class Memory:
             raise MemoryError("Invalid assessment")
         if not isinstance(record["extensions"], dict):
             raise MemoryError("extensions must be an object")
+        from tools.evidence_cas import NAMESPACE
+        snapshots = record["extensions"].get(NAMESPACE, {})
+        items = {item["id"]: item for item in record["evidence"]}
+        if not isinstance(snapshots, dict) or snapshots.keys() - items.keys():
+            raise MemoryError("Invalid CAS snapshot references")
+        if any(k.startswith("evidence_cas.") and k != NAMESPACE for k in record["extensions"]):
+            raise MemoryError("Unsupported CAS namespace")
+        for identifier, ref in snapshots.items():
+            self.cas.inspect_metadata(ref, items[identifier])
         if any(k.startswith("development_analytics.") and k != "development_analytics.v1" for k in record["extensions"]):
             raise MemoryError("Unsupported Analytics namespace")
         from tools.model_router import validate_history
@@ -295,6 +306,7 @@ class Memory:
             raise MemoryError("Record too large; link to technical evidence instead")
 
     def save(self, record, expected_revision: int):
+        from tools.evidence_cas import NAMESPACE
         # Single writer across tasks also protects origin_key uniqueness.
         with self.lock():
             revisions = self.revisions(record["task_id"])
@@ -311,12 +323,31 @@ class Memory:
             record["revision"] = actual + 1
             record["previous_sha256"] = digest(revisions[-1].read_bytes()) if revisions else None
             record["updated_at"] = now()
+            previous_items = {it["id"]: it for it in old["evidence"]} if old else {}
+            previous_snapshots = old["extensions"].get(NAMESPACE, {}) if old else {}
+            if NAMESPACE in record["extensions"] and record["extensions"][NAMESPACE] != previous_snapshots:
+                raise MemoryError("Only PM writer may assign CAS references")
+            recovered = self.cas.index()
+            snapshots = {}
             for item in record["evidence"]:
-                path = self.local(item["path"])
-                if not path.is_file():
-                    raise MemoryError(f"Missing evidence: {item['path']}")
-                if not item.get("sha256"):
-                    item["sha256"] = digest(path.read_bytes())
+                identity = ("id", "path", "sha256", "kind")
+                prior = previous_items.get(item["id"], {})
+                if all(item.get(k) == prior.get(k) for k in identity):
+                    ref = previous_snapshots.get(item["id"]) or recovered.get((item["path"], item["sha256"]))
+                    if ref is None:
+                        continue  # Keep a legacy reference without replacing its expected bytes.
+                else:
+                    try:
+                        ref = self.cas.capture(item)
+                    except FileNotFoundError as exc:
+                        raise MemoryError(f"Missing evidence: {item['path']}") from exc
+                    item["sha256"] = ref["sha256"]
+                self.cas.read(ref)
+                snapshots[item["id"]] = ref
+            if snapshots:
+                record["extensions"][NAMESPACE] = snapshots
+            else:
+                record["extensions"].pop(NAMESPACE, None)
             self.validate_record(record)
             for relation in record["related"]:
                 self.latest(relation["task_id"])
@@ -326,17 +357,65 @@ class Memory:
             atomic_write(target, encoded(record))
             return record
 
-    def freshness(self, record):
+    def evidence_ref(self, record, item, recovered):
+        from tools.evidence_cas import NAMESPACE
+        return (record["extensions"].get(NAMESPACE, {}).get(item["id"])
+                or recovered.get((item["path"], item["sha256"])))
+
+    def restore_evidence(self, task_id, revision, identifier, output):
+        from tools.evidence_cas import publish_once
+        if not 1 <= revision <= 999999:
+            raise MemoryError("Invalid evidence revision")
+        record = read_json(self.task_dir(task_id) / f"{revision:06d}.json")
+        item = next((it for it in record["evidence"] if it["id"] == identifier), None)
+        if item is None:
+            raise MemoryError("Unknown evidence identifier")
+        ref = self.evidence_ref(record, item, self.cas.index())
+        if ref is None:
+            raise MemoryError("No verified CAS snapshot for this evidence")
+        target = self.cas.eligible(output)
+        if target.is_relative_to(self.home) or target.exists():
+            raise MemoryError("Restore requires a new path outside canonical Project Memory")
+        publish_once(target, self.cas.read(ref), ref["sha256"])
+        return {"output": output, **ref}
+
+    def freshness(self, record, *, recovered=None, objects=None):
+        from tools.evidence_cas import file_hash
+        recovered = self.cas.index() if recovered is None else recovered
+        objects = {} if objects is None else objects
         changes = []
         for item in record["evidence"]:
             path = self.local(item["path"])
-            state = "missing" if not path.is_file() else ("unchanged" if digest(path.read_bytes()) == item["sha256"] else "changed")
-            if state != "unchanged":
-                changes.append({"path": item["path"], "state": state})
-        return {"evidence": changes, "meaning": "Changed evidence requires review; unchanged bytes do not prove current behavior"}
+            try:
+                state = "unchanged" if file_hash(path) == item["sha256"] else "changed"
+            except FileNotFoundError:
+                state = "missing"
+            except OSError:
+                state = "unreadable"
+            ref = self.evidence_ref(record, item, recovered)
+            snapshot = "unavailable"
+            if ref:
+                key = ref["sha256"], ref["size"]
+                if key not in objects:
+                    try:
+                        self.cas.read(ref)
+                        objects[key] = "verified"
+                    except (ValueError, OSError):
+                        objects[key] = "damaged"
+                snapshot = objects[key]
+            if state != "unchanged" or snapshot == "damaged":
+                changes.append({"path": item["path"], "state": state, "snapshot": snapshot})
+        return {"evidence": changes, "meaning": "Working tree drift and snapshot integrity are distinct; a snapshot does not prove current behavior"}
 
     def validate(self):
-        errors, warnings, keys = [], [], {}
+        from tools.evidence_cas import NAMESPACE
+        errors, warnings, preserved, keys = [], [], [], {}
+        objects, historical, references = {}, set(), {}
+        try:
+            recovered = self.cas.index()
+        except (ValueError, TypeError, KeyError, OSError) as exc:
+            recovered = {}
+            errors.append(f"CAS recovery index: {exc}")
         for directory in sorted(self.tasks.glob("PM-*")):
             previous = None
             first = None
@@ -353,13 +432,28 @@ class Memory:
                         raise MemoryError("Broken revision hash chain")
                     if first and any(record[k] != first[k] for k in ("created_at", "origin_key")):
                         raise MemoryError("Changed immutable metadata")
+                    historical.update((e["path"], e["sha256"]) for e in record["evidence"])
+                    for ref in record["extensions"].get(NAMESPACE, {}).values():
+                        references.setdefault((ref["sha256"], ref["size"]), ref)
                     first = first or record
                     previous = digest(path.read_bytes())
                 except (ValueError, TypeError, KeyError, OSError) as exc:
                     errors.append(f"{path.relative_to(self.root)}: {exc}")
             if not self.revisions(directory.name):
                 warnings.append(f"{directory.name}: no published revision; interrupted first write?")
-        if not errors:
+        chains_valid = not errors or all(error.startswith("CAS recovery index:") for error in errors)
+        for pair, ref in recovered.items():
+            if pair not in historical:
+                errors.append(f"CAS orphaned recovery mapping: {pair[0]} {pair[1]}")
+            references.setdefault((ref["sha256"], ref["size"]), ref)
+        for identity, ref in references.items():
+            try:
+                self.cas.read(ref)
+                objects[identity] = "verified"
+            except (ValueError, OSError) as exc:
+                objects[identity] = "damaged"
+                errors.append(f"CAS damaged evidence {ref['path']} ({ref['sha256']}): {exc}")
+        if chains_valid:
             records = self.all()
             ids = {r["task_id"] for r in records}
             for record in records:
@@ -370,8 +464,9 @@ class Memory:
                 for relation in record["related"]:
                     if relation["task_id"] not in ids:
                         errors.append(f"Dangling relation: {record['task_id']} -> {relation['task_id']}")
-                for change in self.freshness(record)["evidence"]:
-                    warnings.append(f"{record['task_id']}: {change['state']} evidence {change['path']}")
+                for change in self.freshness(record, recovered=recovered, objects=objects)["evidence"]:
+                    destination = preserved if change["snapshot"] == "verified" else warnings
+                    destination.append(f"{record['task_id']}: {change['state']} evidence {change['path']}")
                 for name in record["files"]:
                     if not self.local(name).is_file():
                         warnings.append(f"{record['task_id']}: missing related file {name}")
@@ -381,7 +476,14 @@ class Memory:
                         warnings.append(f"{record['task_id']}: commit unavailable locally: {commit}")
         for path in self.tasks.rglob(".pending-*"):
             warnings.append(f"Unpublished interrupted write: {path.relative_to(self.root)}; inspect, never auto-promote")
-        return {"schema_version": VERSION, "errors": errors, "warnings": warnings}
+        try:
+            storage = self.cas.stats()
+            if storage["pending_files"]:
+                warnings.append(f"CAS unpublished temporary files: {storage['pending_files']}")
+        except (ValueError, TypeError, KeyError, OSError) as exc:
+            errors.append(f"CAS storage policy: {exc}")
+            storage = {}
+        return {"schema_version": VERSION, "errors": errors, "warnings": warnings, "preserved": preserved, "cas": storage}
 
     def inventory(self, headings_only=False):
         # Inventory metadata only. No raw runtime files, logs or user data.
@@ -417,9 +519,9 @@ class Memory:
             entries.append({"path": name, "category": category, "sha256": digest(data), "bytes": len(data), "headings": headings})
         return entries
 
-    def documents(self):
+    def documents(self, records=None):
         docs = []
-        for record in self.all():
+        for record in (self.all() if records is None else sorted(records, key=lambda row: row["task_id"])):
             body = " ".join([record["summary"], record["problem"], record["root_cause"]["text"], record["solution"], *record["tags"], *record["components"], *record["files"], *record["recheck"], *record["limitations"], *[a["approach"] + " " + a["reason"] for a in record["attempts"]], *[c["text"] for c in record["claims"]]])
             docs.append((record["task_id"], "task", record["title"], body, self.ref(record), record["status"]))
         for entry in self.inventory(headings_only=True):
@@ -437,30 +539,15 @@ class Memory:
                     docs.append(("legacy:" + row.get("id", ""), "legacy-register", title, title, register.relative_to(self.root).as_posix(), "historical-unreviewed"))
         return docs
 
-    @contextlib.contextmanager
-    def index(self):
-        docs = self.documents()
-        fingerprint = digest(encoded(docs))
-        with self.lock():
-            path = self.cache / "search.sqlite3"
-            conn = sqlite3.connect(path)
-            try:
-                try:
-                    conn.execute("CREATE TABLE IF NOT EXISTS metadata (key TEXT PRIMARY KEY, value TEXT)")
-                    conn.execute("CREATE VIRTUAL TABLE IF NOT EXISTS search USING fts5(id UNINDEXED, kind UNINDEXED, title, body, path UNINDEXED, status UNINDEXED, tokenize='unicode61')")
-                    prior = conn.execute("SELECT value FROM metadata WHERE key='fingerprint'").fetchone()
-                    if not prior or prior[0] != fingerprint:
-                        with conn:
-                            conn.execute("DELETE FROM search")
-                            conn.executemany("INSERT INTO search VALUES (?,?,?,?,?,?)", docs)
-                            conn.execute("INSERT OR REPLACE INTO metadata VALUES ('fingerprint',?)", (fingerprint,))
-                except sqlite3.DatabaseError as exc:
-                    raise MemoryError("FTS5/index unavailable. Preserve cache if needed, remove only .project-memory/search.sqlite3 and retry; use rg over tasks as fallback") from exc
-                yield conn
-            finally:
-                conn.close()
+    @staticmethod
+    def populate_index(conn, docs, fingerprint):
+        with conn:
+            conn.execute("CREATE TABLE metadata (key TEXT PRIMARY KEY, value TEXT)")
+            conn.execute("CREATE VIRTUAL TABLE search USING fts5(id UNINDEXED, kind UNINDEXED, title, body, path UNINDEXED, status UNINDEXED, tokenize='unicode61')")
+            conn.executemany("INSERT INTO search VALUES (?,?,?,?,?,?)", docs)
+            conn.execute("INSERT INTO metadata VALUES ('fingerprint',?)", (fingerprint,))
 
-    def search(self, query, limit=8):
+    def search(self, query, limit=8, *, records=None):
         tokens = re.findall(r"\w+", query.casefold(), re.UNICODE)[:24]
         if not tokens:
             return []
@@ -469,23 +556,51 @@ class Memory:
             if any(t == concept or any((w.startswith(t) or t.startswith(w)) and len(t) >= 4 for w in words) for t in tokens):
                 expanded.update([concept, *words])
         expression = " OR ".join('"' + t.replace('"', '""') + '"*' for t in sorted(expanded))
-        with self.index() as conn:
-            rows = conn.execute("SELECT id,kind,title,path,status FROM search WHERE search MATCH ? ORDER BY (kind='task') DESC, bm25(search) LIMIT ?", (expression, max(1, min(limit, 50)))).fetchall()
+        records = self.all() if records is None else records
+        by_id = {record["task_id"]: record for record in records}
+        docs = self.documents(records)
+        fingerprint = digest(encoded(docs))
+        statement = "SELECT id,kind,title,path,status FROM search WHERE search MATCH ? ORDER BY (kind='task') DESC, bm25(search) LIMIT ?"
+        args = (expression, max(1, min(limit, 50)))
+        path = self.cache / "search.sqlite3"
+        rows = None
+        if path.is_file():
+            try:
+                # Check the fingerprint and read search rows under one SQLite snapshot.
+                with contextlib.closing(sqlite3.connect(path.as_uri() + "?mode=ro", uri=True, timeout=0)) as conn:
+                    conn.execute("BEGIN")
+                    prior = conn.execute("SELECT value FROM metadata WHERE key='fingerprint'").fetchone()
+                    if prior == (fingerprint,):
+                        rows = conn.execute(statement, args).fetchall()
+            except sqlite3.DatabaseError:
+                pass  # The cache is disposable. Canonical records were read above.
+        if rows is None:
+            try:
+                with contextlib.closing(sqlite3.connect(":memory:")) as conn:
+                    self.populate_index(conn, docs, fingerprint)
+                    rows = conn.execute(statement, args).fetchall()
+            except sqlite3.DatabaseError as exc:
+                raise MemoryError("FTS5 unavailable; use rg over canonical tasks as fallback") from exc
         results = [dict(zip(("id", "kind", "title", "path", "status"), row)) for row in rows]
-        records = self.all()
         for result in results:
             if result["kind"] == "task":
-                result["freshness"] = self.freshness(self.latest(result["id"]))
+                result["freshness"] = self.freshness(by_id[result["id"]])
                 result["superseded_by"] = [r["task_id"] for r in records if any(x["type"] == "supersedes" and x["task_id"] == result["id"] for x in r["related"])]
         return results
 
     def reindex(self):
         with self.lock():
+            docs = self.documents()
             path = self.cache / "search.sqlite3"
-            if path.exists():
-                path.unlink()  # Disposable index only, never canonical history.
-        with self.index() as conn:
-            return {"indexed": conn.execute("SELECT count(*) FROM search").fetchone()[0]}
+            fd, temporary = tempfile.mkstemp(prefix=".search-", suffix=".sqlite3", dir=self.cache)
+            os.close(fd)
+            try:
+                with contextlib.closing(sqlite3.connect(temporary)) as conn:
+                    self.populate_index(conn, docs, digest(encoded(docs)))
+                os.replace(temporary, path)
+            finally:
+                Path(temporary).unlink(missing_ok=True)
+        return {"indexed": len(docs)}
 
     def related(self, task_id, limit=8):
         source = self.latest(task_id)
@@ -509,8 +624,8 @@ class Memory:
         def short(r):
             return {"task_id": r["task_id"], "title": r["title"], "status": r["status"], "occurred_on": r["occurred_on"], "updated_at": r["updated_at"], "revision": r["revision"], "path": self.ref(r), "checkpoint": r["checkpoint"], "changed_evidence": self.freshness(r)["evidence"]}
         open_tasks = [r for r in records if r["status"] in {"planned", "active", "blocked"}]
-        found = self.search(query, limit) if query else []
-        return {"schema_version": VERSION, "permanent": ["AGENTS.md", "docs/architecture.md", "docs/project-context.md", "docs/known-issues.md"], "open_total": len(open_tasks), "open": [short(r) for r in open_tasks[:limit]], "recent": [short(r) for r in records[:limit]], "matches": found, "recurrence_candidates": {r["id"]: self._related(by_id.get(r["id"]) or self.latest(r["id"]), records, 3) for r in found if r["kind"] == "task"}, "warning": "Read current code and evidence before acting. Legacy status is historical; this output does not verify deployment."}
+        found = self.search(query, limit, records=records) if query else []
+        return {"schema_version": VERSION, "permanent": ["AGENTS.md", "docs/architecture.md", "docs/project-context.md", "docs/known-issues.md"], "open_total": len(open_tasks), "open": [short(r) for r in open_tasks[:limit]], "recent": [short(r) for r in records[:limit]], "matches": found, "recurrence_candidates": {r["id"]: self._related(by_id[r["id"]], records, 3) for r in found if r["kind"] == "task"}, "warning": "Read current code and evidence before acting. Legacy status is historical; this output does not verify deployment."}
 
     def summary(self, period):
         if not re.fullmatch(r"\d{4}(?:-\d{2})?", period):
@@ -587,6 +702,12 @@ def main(argv=None):
     show = sub.add_parser("show")
     show.add_argument("task_id")
     show.add_argument("--revision", type=int)
+    restore = sub.add_parser("restore-evidence")
+    restore.add_argument("task_id")
+    restore.add_argument("revision", type=int)
+    restore.add_argument("evidence_id")
+    restore.add_argument("--out", required=True, help="New repository-relative POSIX path")
+    sub.add_parser("cas-status")
     save = sub.add_parser("save")
     save.add_argument("--file", type=Path, required=True)
     save.add_argument("--expected-revision", type=int, required=True)
@@ -628,6 +749,10 @@ def main(argv=None):
             result = memory.save(memory.template(args.title, args.key, args.date), 0)
         elif args.command == "show":
             result = read_json(memory.task_dir(args.task_id) / f"{args.revision:06d}.json") if args.revision else memory.latest(args.task_id)
+        elif args.command == "restore-evidence":
+            result = memory.restore_evidence(args.task_id, args.revision, args.evidence_id, args.out)
+        elif args.command == "cas-status":
+            result = memory.cas.stats()
         elif args.command == "save":
             result = memory.save(read_json(args.file), args.expected_revision)
         elif args.command == "checkpoint":
