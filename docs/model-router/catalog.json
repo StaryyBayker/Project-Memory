@@ -1,0 +1,78 @@
+{
+  "schema_version": 1,
+  "reviewed_on": "2026-10-27",
+  "policy_note": "Профили и preference — начальная проверяемая политика проекта, а не benchmark или измеренная стоимость. Меньшее preference выбирается среди подходящих конфигураций. Расход Codex неизвестен.",
+  "profiles": ["focused", "investigation", "architecture", "deep", "exceptional"],
+  "models": [
+    {
+      "id": "terra-high",
+      "model": "gpt-6.1-terra",
+      "label": "Tera 6.1 High",
+      "reasoning_effort": "high",
+      "enabled": true,
+      "preference": 10,
+      "profiles": ["focused"],
+      "exceptional": false,
+      "usage_cost": null,
+      "facts": "Terra описана как быстрая и эффективная для текста, визуального понимания и работы с приложениями. Пригодность для локальных исправлений — гипотеза политики, проверяется результатами задач.",
+      "limitations": ["Нет проектных сравнительных испытаний качества или расхода с Sol."],
+      "sources": ["https://learn.chatgpt.com/docs/models", "client tools and models cache observed 2026-10-27"]
+    },
+    {
+      "id": "terra-xhigh",
+      "model": "gpt-6.1-terra",
+      "label": "Tera 6.1 Very High",
+      "reasoning_effort": "xhigh",
+      "enabled": true,
+      "preference": 20,
+      "profiles": ["focused", "investigation"],
+      "exceptional": false,
+      "usage_cost": null,
+      "facts": "xhigh объявлен установленным клиентом. Дополнительное рассуждение может помочь сложным задачам, увеличивая время и токены; точный расход неизвестен.",
+      "limitations": ["Very High — имя конфигурации проекта; техническое значение xhigh, не max или ultra."],
+      "sources": ["https://learn.chatgpt.com/docs/models", "client tools and models cache observed 2026-10-27"]
+    },
+    {
+      "id": "sol-high",
+      "model": "gpt-6.1-sol",
+      "label": "Sol 6.1 High",
+      "reasoning_effort": "high",
+      "enabled": true,
+      "preference": 30,
+      "profiles": ["focused", "investigation", "architecture"],
+      "exceptional": false,
+      "usage_cost": null,
+      "facts": "Sol описана для сложной продолжительной работы, с меньшей стоимостью, чем Astra. Сравнение расхода с Terra в Codex не установлено.",
+      "limitations": ["Успех тестов одной задачи не доказывает превосходство модели."],
+      "sources": ["https://learn.chatgpt.com/docs/models"]
+    },
+    {
+      "id": "sol-xhigh",
+      "model": "gpt-6.1-sol",
+      "label": "Sol 6.1 Very High",
+      "reasoning_effort": "xhigh",
+      "enabled": true,
+      "preference": 40,
+      "profiles": ["focused", "investigation", "architecture", "deep"],
+      "exceptional": false,
+      "usage_cost": null,
+      "facts": "Sol для сложной работы; xhigh объявлен клиентом. Профиль deep — консервативная политика для высокого риска или обоснованного поиска системной причины.",
+      "limitations": ["Нет измеренной прибавки качества high → xhigh для этого проекта."],
+      "sources": ["https://learn.chatgpt.com/docs/models", "client tools and models cache observed 2026-10-27"]
+    },
+    {
+      "id": "astra-high",
+      "model": "gpt-6-astra",
+      "label": "Astra 6 High (opt-in)",
+      "reasoning_effort": "high",
+      "enabled": false,
+      "preference": 100,
+      "profiles": ["focused", "investigation", "architecture", "deep", "exceptional"],
+      "exceptional": true,
+      "usage_cost": null,
+      "facts": "Astra описана для наиболее требовательной работы. Автоматически выключена: нужна проверенная причина эскалации и явное включение каталога.",
+      "limitations": ["Нехватка информации, воспроизведения или внешние ограничения не обосновывают переход на Astra."],
+      "sources": ["https://learn.chatgpt.com/docs/models"]
+    }
+  ]
+}

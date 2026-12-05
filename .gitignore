@@ -1,0 +1,14 @@
+.project-memory/
+docs/project-identity.json
+docs/project-memory/tasks/
+docs/project-memory/evidence/
+docs/project-memory/cas/
+docs/project-memory/summaries/
+docs/project-memory/inventory.json
+docs/project-memory-portable/installed.json
+docs/integration/
+__pycache__/
+*.pyc
+.venv/
+.env*
+build/

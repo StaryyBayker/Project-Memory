@@ -1,0 +1,21 @@
+{
+  "automatic_switch_current_chat": false,
+  "available_configs": [
+    "terra-high",
+    "terra-xhigh",
+    "sol-high",
+    "sol-xhigh",
+    "astra-high"
+  ],
+  "client_version": null,
+  "context_preserved_on_switch": null,
+  "manual_switch_same_chat": true,
+  "max_concurrent_agents": 4,
+  "mixed_model_subagents": true,
+  "observed_on": null,
+  "schema_version": 1,
+  "scope": "Synthetic test fixture only; not observed NEUROSLOP capabilities.",
+  "subagent_reasoning": true,
+  "subagents": true,
+  "worktrees": true
+}

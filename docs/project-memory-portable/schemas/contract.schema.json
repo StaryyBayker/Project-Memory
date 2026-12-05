@@ -1,0 +1,90 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "acceptance": {
+      "items": {
+        "minLength": 1,
+        "type": "string"
+      },
+      "minItems": 1,
+      "type": "array"
+    },
+    "agreement_basis": {
+      "minLength": 1,
+      "type": "string"
+    },
+    "api_endpoint": {
+      "minLength": 1,
+      "type": "string"
+    },
+    "api_version": {
+      "minLength": 1,
+      "type": "string"
+    },
+    "architecture": {
+      "items": {
+        "minLength": 1,
+        "type": "string"
+      },
+      "minItems": 1,
+      "type": "array"
+    },
+    "compatibility": {
+      "items": {
+        "minLength": 1,
+        "type": "string"
+      },
+      "minItems": 1,
+      "type": "array"
+    },
+    "contract_id": {
+      "minLength": 1,
+      "type": "string"
+    },
+    "contract_version": {
+      "minLength": 1,
+      "pattern": "^(?:[0-9]+\\.[0-9]+\\.[0-9]+)$",
+      "type": "string"
+    },
+    "kind": {
+      "enum": [
+        "integration.contract"
+      ]
+    },
+    "schema_version": {
+      "enum": [
+        1
+      ]
+    },
+    "security": {
+      "items": {
+        "minLength": 1,
+        "type": "string"
+      },
+      "minItems": 1,
+      "type": "array"
+    },
+    "status": {
+      "enum": [
+        "proposed",
+        "agreed"
+      ]
+    }
+  },
+  "required": [
+    "schema_version",
+    "kind",
+    "contract_id",
+    "contract_version",
+    "api_version",
+    "api_endpoint",
+    "status",
+    "agreement_basis",
+    "architecture",
+    "compatibility",
+    "security",
+    "acceptance"
+  ],
+  "type": "object"
+}

@@ -1,0 +1,18 @@
+{
+  "run_id": "00000000-0000-4000-8000-000000000001",
+  "decision_id": "00000000-0000-4000-8000-000000000002",
+  "model": null,
+  "reasoning_effort": null,
+  "model_source": null,
+  "switch_occurred": null,
+  "switch_reason": null,
+  "escalation_reason": null,
+  "started_at": "2026-10-27T12:00:00+00:00",
+  "finished_at": null,
+  "outcome": "running",
+  "failure_category": "unknown",
+  "failure_basis": "Неудача не установлена.",
+  "metrics": {"tokens": null, "duration_seconds": null, "cost": null},
+  "metric_sources": {"tokens": null, "duration_seconds": null, "cost": null},
+  "evidence": []
+}

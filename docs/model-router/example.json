@@ -1,0 +1,15 @@
+{
+  "goal": "Исправить локальный текст справки без изменения поведения",
+  "basis": "Прочитаны целевой обработчик и тесты; формат и права прежние, воспроизводимое локальное изменение.",
+  "complexity": "low",
+  "risk": "low",
+  "uncertainty": "low",
+  "regression_risk": "low",
+  "architecture": false,
+  "cross_component": false,
+  "files": ["AGENTS.md"],
+  "components": ["development-tooling"],
+  "history_query": "справка маршрутизация",
+  "history_review": [],
+  "failure": {"category": "unknown", "basis": "Предыдущей неудачи не было; причина не приписывается модели.", "evidence": []}
+}

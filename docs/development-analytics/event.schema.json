@@ -1,0 +1,94 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:vitoha:development-analytics:event:1",
+  "title": "Development Analytics event v1; executable cross-reference checks in validate_extension",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "event_id", "task_id", "task_revision", "run_id", "occurred_at", "kind", "origin", "source", "evidence", "payload"],
+  "properties": {
+    "schema_version": {"type": "integer", "const": 1},
+    "event_id": {"type": "string", "format": "uuid"},
+    "task_id": {"type": "string", "pattern": "^PM-[0-9]{8}-[0-9a-f]{12}$"},
+    "task_revision": {"type": "integer", "minimum": 1},
+    "run_id": {"type": ["string", "null"], "format": "uuid"},
+    "occurred_at": {"type": "string", "format": "date-time"},
+    "kind": {"enum": ["run_snapshot", "quality", "measurement", "profile", "quota_snapshot"]},
+    "origin": {"enum": ["measured", "user", "ai_assessment", "legacy_unclassified"]},
+    "source": {"type": "string", "minLength": 1},
+    "evidence": {"type": "array", "items": {"type": "string", "pattern": "^E[0-9]+$"}},
+    "payload": {"type": "object"}
+  },
+  "allOf": [
+    {"if": {"properties": {"kind": {"const": "run_snapshot"}}}, "then": {"properties": {"payload": {"$ref": "#/$defs/snapshot"}}}},
+    {"if": {"properties": {"kind": {"const": "quality"}}}, "then": {"properties": {"payload": {"$ref": "#/$defs/quality"}}}},
+    {"if": {"properties": {"kind": {"const": "measurement"}}}, "then": {"properties": {"payload": {"$ref": "#/$defs/measurement"}}}},
+    {"if": {"properties": {"kind": {"const": "profile"}}}, "then": {"properties": {"payload": {"$ref": "#/$defs/profile"}}}},
+    {"if": {"properties": {"kind": {"const": "quota_snapshot"}}}, "then": {"properties": {"payload": {"$ref": "#/$defs/quota"}}}}
+  ],
+  "$defs": {
+    "snapshot": {
+      "type": "object", "additionalProperties": false,
+      "required": ["router_revision", "snapshot_sha256"],
+      "properties": {
+        "router_revision": {"type": "integer", "minimum": 1},
+        "snapshot_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"}
+      }
+    },
+    "quality": {
+      "type": "object", "additionalProperties": false,
+      "required": ["dimension", "value", "check_id", "related_task_id", "related_run_id", "relation", "basis", "observation_days"],
+      "properties": {
+        "dimension": {"enum": ["tests", "user_confirmation", "stability", "regression", "recurrence"]},
+        "value": {"type": "string"},
+        "check_id": {"type": ["string", "null"]},
+        "related_task_id": {"type": ["string", "null"], "pattern": "^PM-[0-9]{8}-[0-9a-f]{12}$"},
+        "related_run_id": {"type": ["string", "null"], "format": "uuid"},
+        "relation": {"enum": [null, "unknown", "symptom_only", "same_cause"]},
+        "basis": {"type": "string", "minLength": 1},
+        "observation_days": {"type": ["number", "null"], "minimum": 0}
+      },
+      "allOf": [
+        {"if": {"properties": {"dimension": {"const": "tests"}}}, "then": {"properties": {"check_id": {"type": "string", "minLength": 1}, "value": {"enum": ["running", "passed", "failed", "interrupted", "not_run"]}}}},
+        {"if": {"properties": {"dimension": {"const": "user_confirmation"}}}, "then": {"properties": {"value": {"enum": ["confirmed", "rejected", "unknown"]}}}},
+        {"if": {"properties": {"dimension": {"const": "stability"}}}, "then": {"properties": {"value": {"enum": ["stable", "unstable", "unknown"]}}}},
+        {"if": {"properties": {"dimension": {"const": "regression"}}}, "then": {"properties": {"value": {"enum": ["detected", "not_observed", "unknown"]}}}},
+        {"if": {"properties": {"dimension": {"const": "recurrence"}}}, "then": {"properties": {"value": {"enum": ["observed", "refuted", "unknown"]}}}}
+      ]
+    },
+    "measurement": {
+      "type": "object", "additionalProperties": false,
+      "required": ["name", "value", "unit", "currency", "basis"],
+      "properties": {
+        "name": {"enum": ["tokens", "duration_seconds", "api_cost", "codex_quota_percent"]},
+        "value": {"type": ["number", "null"], "minimum": 0},
+        "unit": {"enum": ["tokens", "seconds", "currency", "percent"]},
+        "currency": {"type": ["string", "null"]},
+        "basis": {"type": "string", "minLength": 1}
+      }
+    },
+    "profile": {
+      "type": "object", "additionalProperties": false,
+      "required": ["category", "complexity", "basis", "execution_mode", "subagents"],
+      "properties": {
+        "category": {"type": ["string", "null"]},
+        "complexity": {"enum": [null, "unknown", "low", "medium", "high"]},
+        "basis": {"type": "string", "minLength": 1},
+        "execution_mode": {"enum": [null, "sequential", "parallel", "mixed"]},
+        "subagents": {"type": ["integer", "null"], "minimum": 0}
+      }
+    },
+    "quota": {
+      "type": "object", "additionalProperties": false, "required": ["windows"],
+      "properties": {"windows": {"type": "array", "items": {
+        "type": "object", "additionalProperties": false,
+        "required": ["limit_id", "window_minutes", "used_percent", "resets_at"],
+        "properties": {
+          "limit_id": {"type": "string", "minLength": 1},
+          "window_minutes": {"type": ["integer", "null"], "minimum": 1},
+          "used_percent": {"type": ["number", "null"], "minimum": 0, "maximum": 100},
+          "resets_at": {"type": ["integer", "null"], "minimum": 0}
+        }
+      }}}
+    }
+  }
+}

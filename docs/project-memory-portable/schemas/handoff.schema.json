@@ -1,0 +1,303 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "api": {
+      "additionalProperties": false,
+      "properties": {
+        "endpoint": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "implementation_version": {
+          "minLength": 1,
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "verification": {
+          "enum": [
+            "client_code_only",
+            "synthetic",
+            "bilateral"
+          ]
+        },
+        "version": {
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "version",
+        "endpoint",
+        "implementation_version",
+        "verification"
+      ],
+      "type": "object"
+    },
+    "architecture": {
+      "items": {
+        "minLength": 1,
+        "type": "string"
+      },
+      "minItems": 1,
+      "type": "array"
+    },
+    "compatibility": {
+      "items": {
+        "minLength": 1,
+        "type": "string"
+      },
+      "minItems": 1,
+      "type": "array"
+    },
+    "contract": {
+      "additionalProperties": false,
+      "properties": {
+        "contract_id": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "contract_version": {
+          "minLength": 1,
+          "pattern": "^(?:[0-9]+\\.[0-9]+\\.[0-9]+)$",
+          "type": "string"
+        },
+        "sha256": {
+          "minLength": 1,
+          "pattern": "^(?:[0-9a-f]{64})$",
+          "type": "string"
+        }
+      },
+      "required": [
+        "contract_id",
+        "contract_version",
+        "sha256"
+      ],
+      "type": "object"
+    },
+    "created_at": {
+      "minLength": 1,
+      "type": "string"
+    },
+    "handoff_id": {
+      "minLength": 1,
+      "pattern": "^(?:[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})$",
+      "type": "string"
+    },
+    "integration_tests": {
+      "items": {
+        "additionalProperties": false,
+        "properties": {
+          "evidence": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "path": {
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "sha256": {
+                  "minLength": 1,
+                  "pattern": "^(?:[0-9a-f]{64})$",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "path",
+                "sha256"
+              ],
+              "type": "object"
+            },
+            "minItems": 0,
+            "type": "array"
+          },
+          "name": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "result": {
+            "enum": [
+              "passed",
+              "failed",
+              "historical",
+              "not_run"
+            ]
+          },
+          "scope": {
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "result",
+          "scope",
+          "evidence"
+        ],
+        "type": "object"
+      },
+      "minItems": 1,
+      "type": "array"
+    },
+    "kind": {
+      "enum": [
+        "project-memory.handoff"
+      ]
+    },
+    "known_issues": {
+      "items": {
+        "minLength": 1,
+        "type": "string"
+      },
+      "minItems": 1,
+      "type": "array"
+    },
+    "next_step": {
+      "additionalProperties": false,
+      "properties": {
+        "agreement": {
+          "enum": [
+            "proposed",
+            "agreed"
+          ]
+        },
+        "basis": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "text": {
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "text",
+        "agreement",
+        "basis"
+      ],
+      "type": "object"
+    },
+    "safety": {
+      "additionalProperties": false,
+      "properties": {
+        "production_allowed": {
+          "enum": [
+            false
+          ]
+        },
+        "restrictions": {
+          "items": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "minItems": 1,
+          "type": "array"
+        }
+      },
+      "required": [
+        "production_allowed",
+        "restrictions"
+      ],
+      "type": "object"
+    },
+    "schema_version": {
+      "enum": [
+        1
+      ]
+    },
+    "source": {
+      "additionalProperties": false,
+      "properties": {
+        "git_base_commit": {
+          "minLength": 1,
+          "pattern": "^(?:[0-9a-f]{40})$",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "project_id": {
+          "minLength": 1,
+          "pattern": "^(?:PRJ-[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})$",
+          "type": "string"
+        },
+        "project_name": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "task_id": {
+          "minLength": 1,
+          "pattern": "^(?:PM-\\d{8}-[0-9a-f]{12})$",
+          "type": "string"
+        },
+        "task_revision": {
+          "minimum": 1,
+          "type": "integer"
+        },
+        "task_sha256": {
+          "minLength": 1,
+          "pattern": "^(?:[0-9a-f]{64})$",
+          "type": "string"
+        },
+        "workspace_state": {
+          "enum": [
+            "clean",
+            "dirty",
+            "unknown"
+          ]
+        }
+      },
+      "required": [
+        "project_id",
+        "project_name",
+        "task_id",
+        "task_revision",
+        "task_sha256",
+        "git_base_commit",
+        "workspace_state"
+      ],
+      "type": "object"
+    },
+    "target": {
+      "additionalProperties": false,
+      "properties": {
+        "project_id": {
+          "minLength": 1,
+          "pattern": "^(?:PRJ-[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})$",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "project_name": {
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "project_id",
+        "project_name"
+      ],
+      "type": "object"
+    }
+  },
+  "required": [
+    "schema_version",
+    "kind",
+    "handoff_id",
+    "created_at",
+    "source",
+    "target",
+    "contract",
+    "api",
+    "architecture",
+    "compatibility",
+    "known_issues",
+    "integration_tests",
+    "next_step",
+    "safety"
+  ],
+  "type": "object"
+}

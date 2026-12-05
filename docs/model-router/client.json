@@ -1,0 +1,15 @@
+{
+  "automatic_switch_current_chat": null,
+  "available_configs": null,
+  "client_version": null,
+  "context_preserved_on_switch": null,
+  "manual_switch_same_chat": null,
+  "max_concurrent_agents": null,
+  "mixed_model_subagents": null,
+  "observed_on": null,
+  "schema_version": 1,
+  "scope": "Unobserved recipient. Verify locally before model selection or delegation.",
+  "subagent_reasoning": null,
+  "subagents": null,
+  "worktrees": null
+}
