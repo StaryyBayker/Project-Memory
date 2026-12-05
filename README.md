@@ -6,11 +6,13 @@
 
 ## Скачать и установить
 
+Откройте [GitHub Releases](https://github.com/StaryyBayker/Project-Memory/releases) и раздел **Assets** внизу выбранной версии. [Актуальный релиз](https://github.com/StaryyBayker/Project-Memory/releases/latest).
+
 | Комплект | Для чего |
 | --- | --- |
-| [Полная версия 1.1.0](releases/1.1.0/project-memory-portable-1.1.0.zip) | Новая установка |
-| [Обновление с 1.0.0](releases/1.1.0/project-memory-portable-1.1.0-update-from-1.0.0.zip) | Сохраняет UUID и историю существующей установки |
-| [Исходники 1.0.0](releases/1.0.0/project-memory-portable-1.0.0-source.zip) | Историческая универсальная версия |
+| [Полная версия 1.1.0](https://github.com/StaryyBayker/Project-Memory/releases/download/v1.1.0/project-memory-portable-1.1.0.zip) | Новая установка |
+| [Обновление с 1.0.0](https://github.com/StaryyBayker/Project-Memory/releases/download/v1.1.0/project-memory-portable-1.1.0-update-from-1.0.0.zip) | Сохраняет UUID и историю существующей установки |
+| [Исходники 1.0.0](https://github.com/StaryyBayker/Project-Memory/releases/download/v1.0.0/project-memory-portable-1.0.0-source.zip) | Историческая универсальная версия |
 
 У каждого ZIP есть соседний файл SHA-256. В полном архиве есть инструкция
 для пользователя и готовый запрос для ИИ-агента. Требуются Python 3.10+,
